@@ -2,7 +2,7 @@ import { cupTimeline,lotTimeline } from '../market/audit-item.js';
 import { draftMerchantBill,merchantStatement } from '../finance/merchant.js';
 import { recallDesk } from '../fulfillment/recall.js';
 import { closingDesk } from '../market/handover.js';
-import { inventorySales,pickupDesk,receipt,settlementSales,checkSales } from '../sales/queries.js';
+import { inventorySales,pickupDesk,receipt,settlementSales,checkSales,comboReceipt } from '../sales/queries.js';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Actor } from '../core/model.js';
@@ -98,6 +98,9 @@ function query(service:Service,user:Actor,url:URL):unknown {
     case 'orders/receipt':
       queryArgs(args,['customer']);
       return receipt(state,user,objectId,args.get('customer')??'');
+    case 'combos/receipt':
+      queryArgs(args,['customer']);
+      return comboReceipt(state,user,objectId,args.get('customer')??'');
     case 'markets/sales':
       queryArgs(args,['from','until']);
       return settlementSales(state,user,objectId,minute(args,'from'),minute(args,'until'));

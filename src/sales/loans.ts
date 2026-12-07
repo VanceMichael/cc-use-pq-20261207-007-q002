@@ -1,33 +1,51 @@
 import { result } from '../core/model.js';
-import type { Command, Loan, State } from '../core/model.js';
+import type { Command, Loan, State, Station } from '../core/model.js';
 import { manager, selling, station } from '../core/access.js';
 import { check, found, id, only, string, unused, version } from '../core/validate.js';
+import { checkReference } from '../core/references.js';
 import { planFor } from '../market/catalogue.js';
 import { advance, availableCup } from '../market/stock.js';
 import { post } from '../finance/ledger.js';
+
+export interface CupIssue {
+  loanId: string;
+  cupId: string;
+  paymentId: string;
+  paymentRef: string;
+}
+
+/** 出杯核心：调用方已完成站点权限判断，套餐跨柜台发杯复用此逻辑。 */
+export function issueCupLoan(
+  state: State, cmd: Command, vendor: Station, customerRef: string, details: CupIssue
+): { loan: Loan; payment: ReturnType<typeof post>; cup: State['cups'][string] } {
+  const market=found(state.markets,vendor.marketId,'市集');
+  selling(market,cmd.at);
+  const cup=availableCup(state,details.cupId,vendor.id);
+  const plan=planFor(state,vendor.marketId,cup.kind);
+  check(cup.cycles<plan.washLimit,'cup_cycle_limit','杯具使用次数已经到达上限');
+  unused(state.loans,details.loanId,'借用');
+  checkReference(state,details.paymentRef);
+  const loan: Loan={
+    id:details.loanId,marketId:market.id,vendorId:vendor.id,planId:plan.id,cupId:cup.id,
+    customerRef,amount:plan.deposit,
+    issuedAt:cmd.at,dueAt:market.ends+plan.graceMinutes,status:'open',revision:1
+  };
+  const payment=post(state,loan,vendor.id,'deposit',details.paymentRef,details.paymentId,cmd.at);
+  state.loans[loan.id]=loan;
+  cup.loanId=loan.id;
+  advance(cup,'issued');
+  return {loan,payment,cup};
+}
 
 export function issueCup(state: State, cmd: Command) {
   const data=cmd.data;
   only(data,['loanId','stationId','cupId','customerRef','paymentId','paymentRef']);
   const vendor=station(state,cmd.actor,id(data.stationId,'经营站'),'vendor');
-  const market=found(state.markets,vendor.marketId,'市集');
-  selling(market,cmd.at);
-  const cup=availableCup(state,id(data.cupId,'杯具'),vendor.id);
-  const plan=planFor(state,vendor.marketId,cup.kind);
-  check(cup.cycles<plan.washLimit,'cup_cycle_limit','杯具使用次数已经到达上限');
-  const loanId=id(data.loanId,'借用');
-  unused(state.loans,loanId,'借用');
-  const loan: Loan={
-    id:loanId,marketId:market.id,vendorId:vendor.id,planId:plan.id,cupId:cup.id,
-    customerRef:id(data.customerRef,'顾客收据'),amount:plan.deposit,
-    issuedAt:cmd.at,dueAt:market.ends+plan.graceMinutes,status:'open',revision:1
-  };
-  const payment=post(state,loan,vendor.id,'deposit',id(data.paymentRef,'收据'),
-    id(data.paymentId,'流水'),cmd.at);
-  state.loans[loanId]=loan;
-  cup.loanId=loan.id;
-  advance(cup,'issued');
-  return result(loanId,{loan,payment,cup});
+  const outcome=issueCupLoan(state,cmd,vendor,id(data.customerRef,'顾客收据'),{
+    loanId:id(data.loanId,'借用'),cupId:id(data.cupId,'杯具'),
+    paymentId:id(data.paymentId,'流水'),paymentRef:id(data.paymentRef,'收据')
+  });
+  return result(outcome.loan.id,{loan:outcome.loan,payment:outcome.payment,cup:outcome.cup});
 }
 
 function openLoan(state: State, cmd: Command) {

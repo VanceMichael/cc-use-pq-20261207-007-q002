@@ -1,15 +1,13 @@
 import type { Loan, Payment, State } from '../core/model.js';
 import { check, found, unused } from '../core/validate.js';
+import { checkReference } from '../core/references.js';
 
 export function post(
   state: State, loan: Loan, stationId: string, kind: Payment['kind'],
   reference: string, transactionId: string, at: number
 ): Payment {
   unused(state.payments,transactionId,'流水');
-  check(!Object.values(state.orders).some(row=>row.saleRef===reference||row.refundRef===reference),
-    'reference_reused','该凭证已经用于商品款');
-  check(!Object.values(state.payments).some(row=>row.reference===reference),
-    'reference_reused','同一收退凭证已经登记');
+  checkReference(state,reference);
   const previous=Object.values(state.payments).filter(row=>row.loanId===loan.id);
   if (kind==='deposit') {
     check(previous.length===0 && stationId===loan.vendorId,

@@ -29,7 +29,13 @@ export class Store {
   snapshot(): State {
     const row = this.db.prepare('SELECT body FROM state WHERE id=1').get();
     check(typeof row?.body === 'string','missing_state','找不到当前业务状态',500);
-    return { ...empty(), ...JSON.parse(row.body) } as State;
+    const base=empty();
+    const saved=JSON.parse(row.body) as Partial<State>;
+    // 旧版本持久化快照可能缺少后加的集合（如联营套餐），逐键补齐避免读到 undefined。
+    for(const key of Object.keys(base) as Array<keyof State>) {
+      if(saved[key]===undefined) (saved as Record<string,unknown>)[key]=base[key];
+    }
+    return saved as State;
   }
 
   transact(command: Command, action: (state: State) => Result): Receipt {

@@ -35,6 +35,18 @@ function tradingLines(state:State,stationId:string):TradingLine[] {
         kind:'refund',amount:order.total});
     }
   }
+  // 联营套餐按柜台自己的份额入账；退款在实际发生期冲回本方份额，不触碰另一柜台。
+  for(const combo of Object.values(state.combos)) {
+    for(const line of combo.lines) {
+      if(line.vendorId!==stationId) continue;
+      rows.push({reference:combo.saleRef,orderId:combo.id,at:combo.paidAt,
+        kind:'sale',amount:line.lineCents});
+      for(const refund of line.refunds) {
+        rows.push({reference:refund.refundRef,orderId:combo.id,at:refund.at,
+          kind:'refund',amount:refund.cents});
+      }
+    }
+  }
   return rows.sort((a,b)=>a.at-b.at||a.reference.localeCompare(b.reference));
 }
 
@@ -57,8 +69,21 @@ export function marketRate(state:State,cmd:Command) {
 }
 
 export function unbilledTrading(state:State,stationId:string) {
-  const used=new Set(Object.values(state.merchantBills).flatMap(x=>x.lines.map(row=>row.reference)));
-  return tradingLines(state,stationId).filter(row=>!used.has(row.reference));
+  // 联营套餐的同一收款凭证在两个柜台各生成一条本方份额流水；
+  // 已结算判断改为逐条计数，避免同柜台的套餐销售流水被账单引用后整组误排除。
+  const used=new Map<string,number>();
+  for(const bill of Object.values(state.merchantBills).filter(row=>row.stationId===stationId)) {
+    for(const line of bill.lines) used.set(line.reference,(used.get(line.reference)??0)+1);
+  }
+  const remaining=new Map(used);
+  return tradingLines(state,stationId).filter(row=>{
+    const left=remaining.get(row.reference)??0;
+    if(left>0) {
+      remaining.set(row.reference,left-1);
+      return false;
+    }
+    return true;
+  });
 }
 
 export function draftMerchantBill(state:State,who:Actor,stationId:string,from:number,until:number) {
@@ -104,16 +129,27 @@ export function merchantStatement(state:State,who:Actor,stationId:string) {
 
 export function reconcileMerchants(state:State,marketId:string) {
   const errors:Array<{bill:string;message:string}>=[];
-  const seen=new Set<string>();
+  // 同一份套餐凭证在两个柜台各有一条份额流水，键必须包含柜台并按出现次数核对。
+  const seen=new Map<string,number>();
   for(const bill of Object.values(state.merchantBills).filter(row=>row.marketId===marketId)) {
-    const current=new Map(tradingLines(state,bill.stationId).map(row=>[row.reference,row]));
+    const current=new Map<string,TradingLine[]>();
+    for(const row of tradingLines(state,bill.stationId)) {
+      const list=current.get(row.reference)??[];
+      list.push(row);
+      current.set(row.reference,list);
+    }
+    const matched=new Map<string,number>();
     for(const line of bill.lines) {
-      const entry=current.get(line.reference);
+      const index=matched.get(line.reference)??0;
+      const entry=current.get(line.reference)?.[index];
+      const key=bill.stationId+'|'+line.reference;
       if(!entry||entry.orderId!==line.orderId||entry.amount!==line.amount||entry.kind!==line.kind||
-        entry.at!==line.at||line.at<bill.from||line.at>=bill.until||seen.has(line.reference)) {
+        entry.at!==line.at||line.at<bill.from||line.at>=bill.until||
+        (seen.get(key)??0)!==index) {
         errors.push({bill:bill.id,message:'原收退凭证与签发明细不相符'});
       }
-      seen.add(line.reference);
+      matched.set(line.reference,index+1);
+      seen.set(key,index+1);
     }
     const recomputed=figures(bill.lines,state.marketRates[marketId]??0);
     for(const [key,value] of Object.entries(recomputed) as Array<[keyof typeof recomputed,number]>) {

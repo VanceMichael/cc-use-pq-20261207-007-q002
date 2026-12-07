@@ -3,6 +3,7 @@ import { result } from '../core/model.js';
 import type { Command,State } from '../core/model.js';
 import { station,selling } from '../core/access.js';
 import { check,found,id,number,object,only,string,unused,version } from '../core/validate.js';
+import { checkReference } from '../core/references.js';
 import { allocate,releaseAllocation } from './catalogue.js';
 import type { Allocation } from './catalogue.js';
 import { issueCup } from './loans.js';
@@ -43,12 +44,6 @@ function cupMaterial(raw:unknown):DrinkCup {
   only(row,['cupId','loanId','paymentId','paymentRef']);
   return {cupId:id(row.cupId,'杯具'),loanId:id(row.loanId,'借用'),
     paymentId:id(row.paymentId,'押金流水'),paymentRef:id(row.paymentRef,'押金凭证')};
-}
-
-function checkReference(state:State,reference:string) {
-  check(!Object.values(state.orders).some(row=>row.saleRef===reference||row.refundRef===reference) &&
-    !Object.values(state.payments).some(row=>row.reference===reference),
-    'reference_reused','该收退凭证已用于其它业务');
 }
 
 export function payOrder(state:State,cmd:Command) {

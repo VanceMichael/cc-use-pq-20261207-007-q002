@@ -2,6 +2,7 @@ import { marketRate,issueMerchantBill } from './finance/merchant.js';
 import { recallLot,acknowledgeContact,closeRecall } from './fulfillment/recall.js';
 import { addProduct,setProduct,receiveLot,withdrawLot } from './sales/catalogue.js';
 import { payOrder,collectOrder,cancelOrder } from './sales/orders.js';
+import { payCombo,collectComboLine,replaceComboLine,refundComboLine } from './sales/combo.js';
 import type { Command, Result, State } from './core/model.js';
 import { actor } from './core/access.js';
 import { check, id, number, object, only } from './core/validate.js';
@@ -20,6 +21,10 @@ const actions=new Map<string,(state:State,cmd:Command)=>Result>([
   ['pay-order',payOrder],
   ['collect-order',collectOrder],
   ['cancel-order',cancelOrder],
+  ['pay-combo',payCombo],
+  ['collect-combo-line',collectComboLine],
+  ['replace-combo-line',replaceComboLine],
+  ['refund-combo-line',refundComboLine],
   ['market-rate',marketRate],
   ['issue-merchant-bill',issueMerchantBill],
   ['recall-lot',recallLot],

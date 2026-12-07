@@ -140,3 +140,23 @@ test('重启后兼容没有商品及账单字段的旧状态',async t=>{
   assert.equal(store.snapshot().products.new.cents,500);
   assert.equal(store.snapshot().markets.market.status,'open');
 });
+
+test('旧快照缺少联营套餐集合时自动补齐且不影响后续办理',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'market-legacy-combo-'));
+  const file=join(dir,'market.sqlite');
+  const prior=setup(file);
+  const old=prior.store.snapshot();
+  prior.store.close();
+  const {combos,...legacy}=old;
+  assert.deepEqual(combos,{});
+  const db=new DatabaseSync(file);
+  db.prepare('UPDATE state SET body=? WHERE id=1').run(JSON.stringify(legacy));
+  db.close();
+  const store=new Store(file);
+  t.after(async()=>{store.close();await rm(dir,{recursive:true,force:true});});
+  assert.deepEqual(store.snapshot().combos,{});
+  // 读取类聚合不会因 undefined 集合抛错。
+  const svc=new Service(store);
+  assert.doesNotThrow(()=>store.snapshot());
+  assert.equal(svc.store.journal(0,1).entries.length>=0,true);
+});

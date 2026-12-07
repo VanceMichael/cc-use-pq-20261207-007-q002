@@ -2,6 +2,7 @@ import type { MerchantBill } from '../finance/merchant.js';
 import type { Recall } from '../fulfillment/recall.js';
 import type { Product, Lot } from '../sales/catalogue.js';
 import type { Order } from '../sales/orders.js';
+import type { Combo } from '../sales/combo.js';
 export type Role = 'manager' | 'vendor' | 'return-desk' | 'wash-desk';
 export interface Actor {
   id: string;
@@ -133,6 +134,7 @@ export interface State {
   products: Record<string,Product>;
   lots: Record<string,Lot>;
   orders: Record<string,Order>;
+  combos: Record<string,Combo>;
   merchantBills: Record<string,MerchantBill>;
   marketRates: Record<string,number>;
   recalls: Record<string,Recall>;
@@ -153,6 +155,7 @@ export function empty(): State {
     products: {},
     lots: {},
     orders: {},
+    combos: {},
     merchantBills: {},
     marketRates: {},
     recalls: {},

@@ -60,8 +60,15 @@ export function lotTimeline(state:State,who:Actor,lotId:string) {
     return quantity?[{orderId:order.id,quantity,status:order.status,
       paidAt:order.paidAt,collectedAt:order.collectedAt,cancelledAt:order.cancelledAt}]:[];
   }).sort((a,b)=>a.paidAt-b.paidAt||a.orderId.localeCompare(b.orderId));
+  const comboRows=Object.values(state.combos).flatMap(combo=>
+    combo.lines.flatMap(line=>{
+      const units=line.units.filter(unit=>unit.lotId===lotId);
+      return units.length?[{comboId:combo.id,lineId:line.lineId,vendorId:line.vendorId,
+        quantity:units.length,status:line.status,paidAt:combo.paidAt}]:[];
+    })).sort((a,b)=>a.paidAt-b.paidAt||a.comboId.localeCompare(b.comboId));
   const recall=Object.values(state.recalls).find(item=>item.lotId===lotId);
-  const committed=rows.filter(row=>row.status!=='cancelled').reduce((sum,row)=>sum+row.quantity,0);
-  return {lot,rows,recall:recall??null,committed,
+  const committed=rows.filter(row=>row.status!=='cancelled').reduce((sum,row)=>sum+row.quantity,0)+
+    comboRows.reduce((sum,row)=>sum+row.quantity,0);
+  return {lot,rows,comboRows,recall:recall??null,committed,
     balance:lot.quantity-lot.remaining-lot.withdrawn-committed};
 }

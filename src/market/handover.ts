@@ -10,6 +10,10 @@ export function closingDesk(state:State,who:Actor,marketId:string) {
     Object.values(records).filter(row=>row.marketId===marketId);
   const loans=relevant(state.loans).filter(row=>row.status==='open');
   const orders=relevant(state.orders).filter(row=>row.status==='paid');
+  const comboLines=relevant(state.combos).flatMap(combo=>
+    combo.lines.filter(line=>line.status==='paid'||line.status==='replaced')
+      .map(line=>({comboId:combo.id,lineId:line.lineId,stationId:line.vendorId,
+        status:line.status,waiting:line.units.filter(unit=>!unit.collected).length})));
   const transfers=relevant(state.transfers).filter(row=>row.status==='pending');
   const washes=relevant(state.washes).filter(row=>row.status==='washing');
   const incidents=relevant(state.incidents).filter(row=>row.state==='open');
@@ -19,7 +23,8 @@ export function closingDesk(state:State,who:Actor,marketId:string) {
   const trading=relevant(state.stations).filter(row=>row.kind==='vendor')
     .flatMap(row=>unbilledTrading(state,row.id));
   const mayClose=market.status==='open'&&state.clock>=market.ends&&
-    [loans,orders,transfers,washes,incidents,recalls,payments,trading].every(rows=>!rows.length);
+    [loans,orders,comboLines,transfers,washes,incidents,recalls,payments,trading]
+      .every(rows=>!rows.length);
   return {
     market,
     clock:state.clock,
@@ -27,6 +32,7 @@ export function closingDesk(state:State,who:Actor,marketId:string) {
     physical:{
       loans:loans.map(row=>({loanId:row.id,cupId:row.cupId,deadline:row.dueAt})),
       orders:orders.map(row=>({orderId:row.id,stationId:row.vendorId})),
+      comboLines,
       transfers:transfers.map(row=>({transferId:row.id,target:row.target,count:row.items.length})),
       washing:washes.map(row=>({batchId:row.id,stationId:row.stationId})),
       incidents:incidents.map(row=>({incidentId:row.id,cupId:row.cupId})),
